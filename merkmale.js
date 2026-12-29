@@ -20,11 +20,11 @@ const STELLEN = [
     ['ÖGK', 'Gebietskrankenkasse', 'GKK', 'Krankenkasse', 'Sozialversicherung']],
   ['SVS', 'Gesundheit', ['svs', 'sozialversicherung der selbständigen'], ['Sozialversicherung der Selbständigen', 'Krankenkasse']],
   ['BVAEB', 'Gesundheit', ['bvaeb'], ['Krankenkasse', 'Sozialversicherung']],
-  ['Pensionsversicherungsanstalt', 'Behörden', ['pensionsversicherungsanstalt', 'pva'], ['PVA', 'Pension']],
-  ['Finanzamt', 'Behörden', ['finanzamt'], ['Steuer']],
+  ['Pensionsversicherungsanstalt', 'Arbeit', ['pensionsversicherungsanstalt', 'pva'], ['PVA', 'Pension']],
+  ['Finanzamt', 'Finanzamt', ['finanzamt'], ['Steuer']],
   ['AMS', 'Behörden', ['arbeitsmarktservice'], ['Arbeitsmarktservice']],
-  ['ÖAMTC', 'Auto', ['öamtc']],
-  ['ARBÖ', 'Auto', ['arbö']],
+  ['ÖAMTC', 'Verträge', ['öamtc']],
+  ['ARBÖ', 'Verträge', ['arbö']],
 ];
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -2,17 +2,21 @@ import { stelleFinden, adresseFinden, nummernFinden, suchworteZu } from './merkm
 
 // Leitet aus dem erkannten Text Kategorie, Datum, Absender und Titel ab.
 const STICHWORTE = {
+  Finanzamt: ['finanzamt', 'finanzonline', 'einkommensteuer', 'arbeitnehmerveranlagung', 'steuerbescheid', 'abgabenkonto'],
   Finanzen: ['kontoauszug', 'iban', 'überweisung', 'kreditkarte', 'sparkasse', 'raiffeisen', 'bank', 'zinsen', 'darlehen', 'kredit', 'depot'],
   Versicherung: ['versicherung', 'polizze', 'police', 'prämie', 'versicherungsnehmer', 'schadensmeldung', 'haftpflicht', 'deckung'],
   Gesundheit: ['befund', 'arzt', 'ärztin', 'patient', 'diagnose', 'krankenhaus', 'klinik', 'rezept', 'ordination', 'labor', 'apotheke', 'krankenkasse', 'gesundheitskasse'],
-  Haus: ['miete', 'mietvertrag', 'strom', 'gas', 'heizung', 'wasser', 'betriebskosten', 'nebenkosten', 'grundstück', 'handwerker', 'energie', 'hausverwaltung'],
-  Auto: ['fahrzeug', 'kfz', 'kennzeichen', 'werkstatt', 'zulassung', 'reifen', 'fahrgestellnummer', 'tüv', 'pickerl', '§57a'],
-  Arbeit: ['gehalt', 'lohn', 'arbeitgeber', 'arbeitsvertrag', 'dienstnehmer', 'arbeitnehmer', 'dienstzeugnis', 'gehaltsabrechnung', 'lohnzettel'],
-  Behörden: ['bescheid', 'finanzamt', 'magistrat', 'gemeinde', 'amt', 'behörde', 'einkommensteuer', 'meldezettel', 'bezirkshauptmannschaft', 'aktenzeichen', 'geschäftszahl'],
+  Haus: ['miete', 'mietvertrag', 'strom', 'gas', 'heizung', 'wasser', 'betriebskosten', 'nebenkosten', 'grundstück', 'handwerker', 'energie', 'hausverwaltung', 'grundriss', 'bauplan', 'einreichplan', 'baubewilligung'],
+  Arbeit: ['gehalt', 'lohn', 'arbeitgeber', 'arbeitsvertrag', 'dienstnehmer', 'arbeitnehmer', 'dienstzeugnis', 'gehaltsabrechnung', 'lohnabrechnung', 'lohnzettel', 'pension', 'pensionskonto'],
+  Behörden: ['bescheid', 'magistrat', 'gemeinde', 'amt', 'behörde', 'bezirkshauptmannschaft', 'aktenzeichen', 'geschäftszahl', 'strafverfügung'],
+  'Ausweise & Urkunden': ['urkunde', 'reisepass', 'personalausweis', 'führerschein', 'staatsbürgerschaftsnachweis', 'meldezettel', 'meldebestätigung', 'zeugnis'],
+  Verträge: ['vertrag', 'mobilfunk', 'tarif', 'abo', 'abonnement', 'mitgliedschaft', 'mitgliedsbeitrag', 'vertragslaufzeit', 'rufnummer'],
 };
+// Wortanfang zählt: "Rechnungsnummer" ja, "Lohnabrechnung" nein.
+const KAUF = /(?<!\p{L})(rechnung|lieferschein|kassenbon|kassabon|kaufbeleg|auftragsbestätigung|garantieschein|garantiekarte)/iu;
 
 const TITEL = [
-  'Aktivierungscode', 'Zugangsdaten', 'Auftragsbestätigung', 'Kostenvoranschlag', 'Terminbestätigung',
+  'Aktivierungscode', 'Zugangsdaten', 'Grundriss', 'Einreichplan', 'Bauplan', 'Kreditvertrag', 'Auftragsbestätigung', 'Kostenvoranschlag', 'Terminbestätigung',
   'Kontoauszug', 'Gehaltsabrechnung', 'Lohnzettel', 'Mietvertrag', 'Arbeitsvertrag', 'Kaufvertrag',
   'Versicherungspolizze', 'Polizze', 'Versicherungsschein', 'Betriebskostenabrechnung', 'Jahresabrechnung',
   'Einkommensteuerbescheid', 'Bescheid', 'Befund', 'Rezept', 'Mahnung', 'Zahlungserinnerung', 'Gutschrift',
@@ -141,7 +145,16 @@ function personFinden(text, personen, gemeinsam) {
   return da[0] ?? null;
 }
 
-export function vorschlagen(text, { kategorien = [], personen = [], gemeinsam, absender: bekannte = {}, heute } = {}) {
+/** Akt, dessen Name im Dokument steht; sonst der, in dem der Absender zuletzt gelandet ist. */
+function aktFinden(text, akten, zuletzt) {
+  const passt = akten.filter((a) => {
+    const worte = a.split(/[^\p{L}\d]+/u).filter((w) => w.length >= 4);
+    return worte.length ? worte.every((w) => alsWort(w).test(text)) : alsWort(a).test(text);
+  }).sort((a, b) => b.length - a.length);
+  return passt[0] ?? (akten.includes(zuletzt?.akt) ? zuletzt.akt : '');
+}
+
+export function vorschlagen(text, { akten = [], kategorien = [], personen = [], gemeinsam, absender: bekannte = {}, heute } = {}) {
   const klein = text.toLowerCase();
   const stelle = stelleFinden(text);
   const absender = absenderFinden(text, bekannte, stelle);
@@ -159,9 +172,11 @@ export function vorschlagen(text, { kategorien = [], personen = [], gemeinsam, a
   } else if (kategorien.includes(stelle?.kategorie)) {
     kategorie = stelle.kategorie;
   } else {
+    // Rechnungen ohne klares eigenes Thema (Strom, Arzt …) sind Einkäufe. Bankdaten stehen auf jeder.
+    const kauf = kategorien.includes('Rechnungen') && KAUF.test(text);
     let beste = 0;
     for (const k of kategorien) {
-      if (k === 'Sonstiges') continue;
+      if (k === 'Sonstiges' || k === 'Rechnungen' || (kauf && k === 'Finanzen')) continue;
       // Eigene Kategorien zählen über ihren Namen.
       const worte = STICHWORTE[k] ?? [k];
       let punkte = 0;
@@ -171,8 +186,9 @@ export function vorschlagen(text, { kategorien = [], personen = [], gemeinsam, a
       }
       if (punkte > beste) { beste = punkte; kategorie = k; }
     }
+    if (kauf && beste < 3) kategorie = 'Rechnungen';
   }
   const adresse = adresseFinden(text, personen, 15) || zuletzt?.adresse || adresseFinden(text, personen);
   const merkmale = [...suchworteZu(absender), ...nummernFinden(text)].join(', ');
-  return { kategorie, gelernt, person, adresse, merkmale, absender, titel, datum: datumFinden(text, heute) };
+  return { akt: aktFinden(text, akten, zuletzt), kategorie, gelernt, person, adresse, merkmale, absender, titel, datum: datumFinden(text, heute) };
 }

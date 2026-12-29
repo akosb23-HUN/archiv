@@ -4,7 +4,10 @@ import { warteschlange, entwurf } from './speicher.js';
 import { bereitmachen, lesen, beiFortschritt } from './texterkennung.js';
 
 const $ = (id) => document.getElementById(id);
-const START = ['Finanzen', 'Versicherung', 'Gesundheit', 'Haus', 'Auto', 'Arbeit', 'Behörden', 'Sonstiges'];
+const START = [
+  'Rechnungen', 'Finanzamt', 'Finanzen', 'Versicherung', 'Gesundheit', 'Haus', 'Arbeit', 'Behörden',
+  'Ausweise & Urkunden', 'Verträge', 'Sonstiges',
+];
 const merk = {
   lesen: (k, sonst) => { try { return JSON.parse(localStorage.getItem(k)) ?? sonst; } catch { return sonst; } },
   sichern: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
@@ -14,11 +17,15 @@ let zugang = merk.lesen('zugang', null); // { url, code }
 let personen = merk.lesen('personen', []); // kommen aus dem Google-Skript
 let gemeinsam = merk.lesen('gemeinsam', null);
 let kategorien = merk.lesen('kategorien', START);
+let neueKategorien = merk.lesen('neue-kategorien', []); // hier angelegt, Google kennt sie noch nicht
+let akten = merk.lesen('akten', null); // null: das Google-Skript kennt noch keine Akten
+let neueAkten = merk.lesen('neue-akten', []);
 let bekannte = merk.lesen('absender', {});
 let seiten = [];        // { nr, jpeg, w, h, url, text }
 let naechsteNr = 1;
 let gewaehlt = null;    // Kategorie
 let person = null;
+let akt = '';           // leer = kein Akt
 let angefasst = new Set(); // Felder, die der Mensch geändert hat
 let lauf = 0;           // verwirft veraltete Texterkennung
 
@@ -53,7 +60,8 @@ async function api(aktion, daten, ms = 30000) {
 }
 
 function statusMerken(s) {
-  kategorienMischen(s.kategorien);
+  kategorienUebernehmen(s.kategorien);
+  if (s.akten) aktenUebernehmen(s.akten);
   bekannte = { ...bekannte, ...s.absender };
   ({ personen, gemeinsam } = s);
   merk.sichern('absender', bekannte);
@@ -68,13 +76,22 @@ const base64 = (puffer) => new Promise((ok, fehler) => {
   r.readAsDataURL(new Blob([puffer]));
 });
 
-function kategorienMischen(liste) {
-  const alle = [...liste];
-  for (const k of kategorien) {
-    if (!alle.some((a) => a.toLowerCase() === k.toLowerCase())) alle.push(k);
-  }
-  kategorien = alle;
+const kennt = (liste, k) => liste.some((a) => a.toLowerCase() === k.toLowerCase());
+
+/** Es gilt die Liste von Google, dazu das hier neu Angelegte. */
+function kategorienUebernehmen(liste) {
+  neueKategorien = neueKategorien.filter((k) => !kennt(liste, k));
+  kategorien = [...liste, ...neueKategorien];
+  merk.sichern('neue-kategorien', neueKategorien);
   merk.sichern('kategorien', kategorien);
+}
+
+function aktenUebernehmen(liste) {
+  neueAkten = neueAkten.filter((a) => !kennt(liste, a));
+  akten = [...liste, ...neueAkten].sort((a, b) => a.localeCompare(b, 'de'));
+  merk.sichern('neue-akten', neueAkten);
+  merk.sichern('akten', akten);
+  aktenZeigen();
 }
 
 let laeuft = false;
@@ -126,7 +143,7 @@ async function listen() {
   $('wartend-box').hidden = !w.length;
   $('wartend').replaceChildren(...w.map((d) => zeile(
     [d.meta.absender, d.meta.titel || 'Dokument'].filter(Boolean).join(', '),
-    d.fehler ? `Nicht angenommen: ${d.fehler}` : `${d.meta.person}, ${d.meta.kategorie}, ${d.meta.datum.split('-').reverse().join('.')}`,
+    d.fehler ? `Nicht angenommen: ${d.fehler}` : `${d.meta.akt ? `Akt ${d.meta.akt}` : d.meta.person}, ${d.meta.kategorie}, ${d.meta.datum.split('-').reverse().join('.')}`,
   )));
   const z = merk.lesen('zuletzt', []);
   $('zuletzt-box').hidden = !z.length;
@@ -164,9 +181,20 @@ $('f-koppeln').addEventListener('submit', async (e) => {
 
 // ---------- Fotografieren und Ränder ----------
 let foto = null, ecken = [], offen = [];
+let mehrere = false; // nach jeder Seite gleich nach der nächsten fragen
 
-for (const [knopf, eingabe] of [['b-foto', 'i-kamera'], ['b-weitere', 'i-kamera'], ['b-galerie', 'i-galerie'], ['b-weitere-galerie', 'i-galerie']]) {
-  $(knopf).addEventListener('click', () => $(eingabe).click());
+for (const [knopf, eingabe, viele] of [
+  ['b-foto', 'i-kamera', false], ['b-mehrere', 'i-kamera', true], ['b-naechste', 'i-kamera', true],
+  ['b-weitere', 'i-kamera', false], ['b-galerie', 'i-galerie', false], ['b-weitere-galerie', 'i-galerie', false],
+]) {
+  $(knopf).addEventListener('click', () => { mehrere = viele; $(eingabe).click(); });
+}
+$('b-fertig').addEventListener('click', () => { mehrere = false; naechstesFoto(); });
+
+function nachNaechsterFragen() {
+  $('naechste-titel').textContent = seiten.length === 1 ? 'Seite 1 ist aufgenommen' : `${seiten.length} Seiten sind aufgenommen`;
+  $('naechste-bild').src = seiten.at(-1).url;
+  zeige('naechste');
 }
 for (const id of ['i-kamera', 'i-galerie']) {
   $(id).addEventListener('change', (e) => {
@@ -180,7 +208,8 @@ async function naechstesFoto() {
   const datei = offen.shift();
   if (!datei) {
     foto = null;
-    if (seiten.length) { zeige('doku'); auswerten(); } else zeige('start');
+    if (seiten.length && mehrere) nachNaechsterFragen();
+    else if (seiten.length) { zeige('doku'); auswerten(); } else zeige('start');
     return;
   }
   try {
@@ -267,6 +296,7 @@ async function aufrichten(s, viertel) {
   if (!seiten.includes(s)) return;
   URL.revokeObjectURL(s.url);
   Object.assign(s, { jpeg, w: c.width, h: c.height, url: URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' })) });
+  if (seiten.at(-1) === s) $('naechste-bild').src = s.url;
   seitenZeigen();
 }
 
@@ -322,6 +352,10 @@ function dokuZuruecksetzen() {
   gewaehlt = null;
   person = null;
   angefasst = new Set();
+  akt = vorwahl();
+  if (akt) angefasst.add('akt');
+  $('akt-doku-neu').hidden = true;
+  aktenZeigen();
   $('absender').value = '';
   $('titel').value = '';
   for (const f of ['adresse-absender', 'merkmale', 'notiz']) $(f).value = '';
@@ -357,10 +391,65 @@ function kategorienZeigen() {
   );
 }
 
+const sauber = (s) => s.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '');
+
+// ---------- Akten ----------
+const NEUER_AKT = 'neu:'; // Doppelpunkt kommt in keinem Aktnamen vor
+
+/** Auf der Startseite gewählter Akt. Verfällt nach 12 Stunden, damit später nichts falsch landet. */
+function vorwahl() {
+  const v = merk.lesen('akt-vorwahl', null);
+  return v && Date.now() - v.seit < 12 * 3600000 && akten?.includes(v.akt) ? v.akt : '';
+}
+
+function aktenZeigen() {
+  for (const [wo, leer, wert] of [['start', 'Automatisch vorschlagen', vorwahl()], ['doku', 'Kein Akt', akt]]) {
+    $(`akt-${wo}-feld`).hidden = !akten;
+    if (!$(`akt-${wo}-neu`).hidden) continue; // gerade wird ein Name eingetippt
+    const wahl = $(`akt-${wo}`);
+    wahl.replaceChildren(new Option(leer, ''), ...(akten ?? []).map((a) => new Option(a)), new Option('+ Neuer Akt …', NEUER_AKT));
+    wahl.value = wert;
+  }
+}
+
+for (const wo of ['start', 'doku']) {
+  const [wahl, neu, name] = ['', '-neu', '-name'].map((e) => $(`akt-${wo}${e}`));
+  const setzen = (a) => {
+    neu.hidden = true;
+    if (wo === 'start') merk.sichern('akt-vorwahl', a ? { akt: a, seit: Date.now() } : null);
+    else { akt = a; angefasst.add('akt'); }
+    aktenZeigen();
+  };
+  const anlegen = () => {
+    const n = sauber(name.value);
+    if (!n) return;
+    name.value = '';
+    if (!kennt(akten, n)) { neueAkten.push(n); aktenUebernehmen(akten); }
+    setzen(akten.find((a) => a.toLowerCase() === n.toLowerCase()));
+  };
+  wahl.addEventListener('change', () => {
+    if (wahl.value !== NEUER_AKT) return setzen(wahl.value);
+    neu.hidden = false;
+    name.focus();
+  });
+  name.addEventListener('change', anlegen); // auch beim Weitertippen ohne „Anlegen“
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); anlegen(); } });
+  $(`akt-${wo}-ok`).addEventListener('click', anlegen);
+}
+
+// Am iPhone bleibt das Textfeld aktiv, wenn man einen Knopf antippt: Eingabe dann abschließen.
+document.addEventListener('pointerdown', (e) => {
+  const f = document.activeElement;
+  if (/^akt-.*-name$/.test(f?.id) && e.target !== f) f.blur();
+}, true);
+
 function neueKategorie() {
-  const name = $('neu-name').value.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '');
+  const name = sauber($('neu-name').value);
   if (!name) return;
-  kategorienMischen([...kategorien, ...(kategorien.some((k) => k.toLowerCase() === name.toLowerCase()) ? [] : [name])]);
+  if (!kennt(kategorien, name)) {
+    neueKategorien.push(name);
+    kategorienUebernehmen(kategorien);
+  }
   gewaehlt = kategorien.find((k) => k.toLowerCase() === name.toLowerCase());
   angefasst.add('kategorie');
   $('neu-name').value = '';
@@ -396,15 +485,16 @@ async function auswerten() {
     $('lesen').textContent = `Der Text konnte nicht gelesen werden. Du kannst die Angaben selbst ausfüllen. Grund: ${seiten.find((s) => s.fehler)?.fehler}`;
     return;
   }
-  const v = vorschlagen(texte.filter(Boolean).join('\n'), { kategorien, personen, gemeinsam, absender: bekannte });
+  const v = vorschlagen(texte.filter(Boolean).join('\n'), { akten: akten ?? [], kategorien, personen, gemeinsam, absender: bekannte });
   if (!angefasst.has('person')) { person = v.person; personenZeigen(); }
   if (!angefasst.has('kategorie')) { gewaehlt = v.kategorie; kategorienZeigen(); }
+  if (!angefasst.has('akt')) { akt = v.akt; aktenZeigen(); }
   if (!angefasst.has('absender')) $('absender').value = v.absender;
   if (!angefasst.has('adresse-absender')) $('adresse-absender').value = v.adresse;
   if (!angefasst.has('merkmale')) $('merkmale').value = v.merkmale;
   if (!angefasst.has('titel')) $('titel').value = v.titel;
   if (!angefasst.has('datum')) $('datum').value = v.datum ?? heuteIso();
-  const erkannt = [v.person, v.kategorie].filter(Boolean).join(', ');
+  const erkannt = [v.person, v.kategorie, v.akt && akt === v.akt && `Akt ${v.akt}`].filter(Boolean).join(', ');
   const fehlt = [!person && 'die Person', !gewaehlt && 'die Kategorie'].filter(Boolean).join(' und ');
   $('lesen').textContent = [
     erkannt && `Vorschlag: ${erkannt}${v.gelernt ? ' (Kategorie wie zuletzt bei diesem Absender)' : ''}.`,
@@ -434,7 +524,7 @@ $('f-doku').addEventListener('submit', async (e) => {
     // Alles festhalten, bevor gewartet wird: der Vorschlag darf nichts mehr ändern.
     lauf++;
     const meta = {
-      person, kategorie: gewaehlt, datum: $('datum').value,
+      person, kategorie: gewaehlt, akt, datum: $('datum').value,
       absender: $('absender').value.trim(), titel: $('titel').value.trim(), seiten: seiten.length,
       adresse: $('adresse-absender').value.trim(), merkmale: $('merkmale').value.trim(), notiz: $('notiz').value.trim(),
     };
@@ -448,7 +538,7 @@ $('f-doku').addEventListener('submit', async (e) => {
     const spaetestens = new Promise((ok) => { setTimeout(ok, 10000, null); });
     meta.text = (await Promise.all(seiten.map((s) => Promise.race([s.text, spaetestens])))).filter(Boolean).join('\n\n');
     await warteschlange.dazu({ id: neueId(), meta, pdf });
-    if (meta.absender) { bekannte[meta.absender] = { kategorie: meta.kategorie, person: meta.person, adresse: meta.adresse }; merk.sichern('absender', bekannte); }
+    if (meta.absender) { bekannte[meta.absender] = { kategorie: meta.kategorie, person: meta.person, adresse: meta.adresse, akt }; merk.sichern('absender', bekannte); }
     await verwerfen();
     await listen();
     melden('Dokument gespeichert');
@@ -497,6 +587,7 @@ async function offlineVorbereiten() {
   }
 }
 
+aktenZeigen();
 zeige(zugang ? 'start' : 'koppeln');
 await listen();
 const rest = await entwurf.laden();

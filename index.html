@@ -33,10 +33,20 @@
   <section id="s-start" hidden>
     <div class="kopf"><svg class="logo" viewBox="137 187 336 303" aria-hidden="true"><path fill="#66849c" d="M217 250C210 241 201 237 189 237A52 52 0 0 0 137 289V438A52 52 0 0 0 189 490H348A54 54 0 0 0 402 438V428C396 434 386 438 375 438H217Z"/><path fill="currentColor" d="M217 187H386A67 67 0 0 1 453 254C453 278 440 298 420 311C452 318 473 343 473 374A64 64 0 0 1 409 438H402V428C407 420 409 412 409 402C409 380 393 364 371 364H217V311H357A30.5 30.5 0 0 0 357 250H217Z"/></svg><h1>Dokumentenarchiv</h1></div>
     <p id="verbindung" class="status" role="status"></p>
+    <div id="akt-start-feld" hidden>
+        <label for="akt-start">Akt für die nächsten Dokumente</label>
+        <select id="akt-start"></select>
+        <div id="akt-start-neu" class="reihe" hidden>
+          <input id="akt-start-name" aria-label="Name des neuen Akts" placeholder="z. B. Wohnung" maxlength="40" autocomplete="off">
+          <button type="button" id="akt-start-ok">Anlegen</button>
+        </div>
+      </div>
     <div class="knoepfe">
-      <button class="haupt gross" id="b-foto">Dokument fotografieren</button>
+      <button class="haupt gross" id="b-foto">Eine Seite fotografieren</button>
+      <button class="haupt gross" id="b-mehrere">Mehrere Seiten fotografieren</button>
       <button id="b-galerie">Fotos aus der Galerie</button>
     </div>
+    <p class="klein">Mehrere Seiten werden zusammen als ein Dokument abgelegt, auch bei mehreren Fotos aus der Galerie.</p>
     <div id="wartend-box" hidden>
       <h2>Wartet auf die Übertragung</h2>
       <ul id="wartend" class="liste"></ul>
@@ -46,7 +56,7 @@
       <ul id="zuletzt" class="liste"></ul>
     </div>
     <p id="offline-info" class="klein"></p>
-    <p class="klein">Fassung 91ec93</p>
+    <p class="klein">Fassung 85fee7</p>
   </section>
 
   <section id="s-ecken" hidden>
@@ -57,6 +67,15 @@
       <button id="b-ecken-weg">Verwerfen</button>
       <button id="b-ganz">Ganzes Bild</button>
       <button id="b-ecken-ok" class="haupt">Übernehmen</button>
+    </div>
+  </section>
+
+  <section id="s-naechste" hidden>
+    <h1 id="naechste-titel" role="status"></h1>
+    <img id="naechste-bild" alt="Zuletzt aufgenommene Seite">
+    <div class="knoepfe">
+      <button class="haupt gross" id="b-naechste">Nächste Seite fotografieren</button>
+      <button class="gross" id="b-fertig">Fertig, alle Seiten sind da</button>
     </div>
   </section>
 
@@ -83,6 +102,15 @@
           <button type="button" id="b-neu-ok">Hinzufügen</button>
         </div>
       </fieldset>
+      <div id="akt-doku-feld" hidden>
+        <label for="akt-doku">Akt</label>
+        <select id="akt-doku"></select>
+        <div id="akt-doku-neu" class="reihe" hidden>
+          <input id="akt-doku-name" aria-label="Name des neuen Akts" placeholder="z. B. Wohnung" maxlength="40" autocomplete="off">
+          <button type="button" id="akt-doku-ok">Anlegen</button>
+        </div>
+        <p class="klein">Alles in einem Akt liegt in Drive zusammen im Ordner „Akten“.</p>
+      </div>
       <label for="absender">Absender</label>
       <input id="absender" list="absender-liste" maxlength="60" placeholder="z. B. Stadtwerke">
       <datalist id="absender-liste"></datalist>
