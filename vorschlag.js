@@ -12,6 +12,7 @@ const STICHWORTE = {
 };
 
 const TITEL = [
+  'Aktivierungscode', 'Zugangsdaten', 'Auftragsbestätigung', 'Kostenvoranschlag', 'Terminbestätigung',
   'Kontoauszug', 'Gehaltsabrechnung', 'Lohnzettel', 'Mietvertrag', 'Arbeitsvertrag', 'Kaufvertrag',
   'Versicherungspolizze', 'Polizze', 'Versicherungsschein', 'Betriebskostenabrechnung', 'Jahresabrechnung',
   'Einkommensteuerbescheid', 'Bescheid', 'Befund', 'Rezept', 'Mahnung', 'Zahlungserinnerung', 'Gutschrift',
@@ -57,6 +58,35 @@ export function datumFinden(text, heute = heuteIso()) {
   return treffer.find((t) => t.punkte > -3)?.iso ?? null;
 }
 
+/** Betreff: Zeile hinter "Betreff:" oder die letzten Zeilen vor der Anrede. */
+function betreffZeilen(text) {
+  const zeilen = text.split('\n').map((z) => z.replace(/\s+/g, ' ').trim());
+  const direkt = zeilen.map((z) => /^(?:betreff|betrifft)\s*:\s*(.{4,})$/i.exec(z)?.[1]).find(Boolean);
+  if (direkt) return [direkt];
+  let i = zeilen.findIndex((z) => /^(sehr geehrte|liebe[rs]? |guten tag|hallo |werte[rs]? )/i.test(z)) - 1;
+  if (i < 0) return [];
+  while (i >= 0 && !zeilen[i]) i--;
+  const r = [];
+  while (i >= 0 && zeilen[i] && r.length < 2) r.push(zeilen[i--]); // nächste Zeile zuerst
+  return r;
+}
+
+function titelFinden(text) {
+  const bekannt = (s) => TITEL.find((t) => s.toLowerCase().includes(t.toLowerCase()));
+  const betreff = betreffZeilen(text);
+  const ausBetreff = betreff.map(bekannt).find(Boolean);
+  if (ausBetreff) return ausBetreff;
+  const [z = ''] = betreff;
+  const buchstaben = (z.match(/\p{L}/gu) ?? []).length;
+  // Datum, Anschrift oder unleserliche Reste sind kein Betreff
+  const taugt = buchstaben >= 5 && buchstaben / z.length > 0.7
+    && !/\d{1,2}\. ?(\d{1,2}\.|\p{L}+) ?\d{2,4}/u.test(z)
+    && !/^(herrn?|frau|familie)\b/i.test(z)
+    && !/\b\d{4,5} \p{Lu}/u.test(z);
+  if (taugt) return z.replace(/^[^\p{L}\d]+|[^\p{L}\d)]+$/gu, '').slice(0, 60).trim();
+  return bekannt(text) ?? '';
+}
+
 function absenderFinden(text, bekannte, stelle) {
   const bekannt = Object.keys(bekannte)
     .filter((a) => a.length >= 3 && alsWort(a).test(text))
@@ -93,7 +123,7 @@ export function vorschlagen(text, { kategorien = [], personen = [], gemeinsam, a
   const klein = text.toLowerCase();
   const stelle = stelleFinden(text);
   const absender = absenderFinden(text, bekannte, stelle);
-  const titel = TITEL.find((t) => klein.includes(t.toLowerCase())) ?? '';
+  const titel = titelFinden(text);
 
   const zuletzt = bekannte[absender];
   const person = personFinden(text, personen, gemeinsam)
