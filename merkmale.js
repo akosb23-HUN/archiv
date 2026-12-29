@@ -2,6 +2,9 @@
 
 // [Name, Kategorie, Schreibweisen im Brief, zusätzliche Suchwörter]
 const STELLEN = [
+  // Banken zuerst: "Generali Bank" ist keine Versicherung
+  ['Generali Bank', 'Finanzen', ['generali bank']],
+  ['Allianz Bank', 'Finanzen', ['allianz bank']],
   ['Generali', 'Versicherung', ['generali']],
   ['UNIQA', 'Versicherung', ['uniqa']],
   ['Wiener Städtische', 'Versicherung', ['wiener städtische']],
@@ -43,10 +46,10 @@ export function suchworteZu(absender) {
   return absender ? stelleFinden(absender)?.suchworte ?? [] : [];
 }
 
-const ADRESSE = /(\p{Lu}[\p{L}.\- ]{2,40} \d{1,4} ?[a-zA-Z]?(?:\/\d{1,4})*)\s*[,|\n·•-]?\s*((?:[AD]-)?\d{4,5} \p{Lu}[\p{L}.\-]+(?: [\p{Lu}(][\p{L}.\-)]+)?)/gu;
+const ADRESSE = /(\p{Lu}[\p{L}.\- ]{2,40} \d{1,4}(?: ?[-–] ?\d{1,4})? ?[a-zA-Z]?(?:\/\d{1,4})*)\s*[,|\n·•-]?\s*((?:[AD]-)?\d{4,5} \p{Lu}[\p{L}.\-]+(?: [\p{Lu}(][\p{L}.\-)]+)?)/gu;
 
-export function adresseFinden(text, personen = []) {
-  const t = zeilenVon(text).join('\n');
+export function adresseFinden(text, personen = [], zeilen = Infinity) {
+  const t = zeilenVon(text).slice(0, zeilen).join('\n');
   const ohne = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const namen = personen.map(ohne);
   for (const m of t.matchAll(ADRESSE)) {

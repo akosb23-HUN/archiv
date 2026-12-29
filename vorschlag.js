@@ -61,7 +61,9 @@ function absenderFinden(text, bekannte, stelle) {
   const bekannt = Object.keys(bekannte)
     .filter((a) => a.length >= 3 && alsWort(a).test(text))
     .sort((a, b) => b.length - a.length)[0];
-  if (bekannt) return bekannt;
+  // "Generali Bank" im Brief ist genauer als ein gemerktes "Generali"
+  const genauer = stelle && bekannt && stelle.name !== bekannt && alsWort(bekannt).test(stelle.name);
+  if (bekannt && !genauer) return bekannt;
   if (stelle) return stelle.name;
   const zeilen = text.split('\n').map((z) => z.replace(/\s+/g, ' ').trim()).filter(Boolean);
   for (const z of zeilen) {
@@ -118,7 +120,7 @@ export function vorschlagen(text, { kategorien = [], personen = [], gemeinsam, a
       if (punkte > beste) { beste = punkte; kategorie = k; }
     }
   }
-  const adresse = zuletzt?.adresse || adresseFinden(text, personen);
+  const adresse = adresseFinden(text, personen, 15) || zuletzt?.adresse || adresseFinden(text, personen);
   const merkmale = [...suchworteZu(absender), ...nummernFinden(text)].join(', ');
   return { kategorie, gelernt, person, adresse, merkmale, absender, titel, datum: datumFinden(text, heute) };
 }
