@@ -58,12 +58,35 @@ export function datumFinden(text, heute = heuteIso()) {
   return treffer.find((t) => t.punkte > -3)?.iso ?? null;
 }
 
+/** Anzahl der Tippfehler zwischen zwei Wörtern (Levenshtein). */
+function abstand(a, b) {
+  let vor = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const jetzt = [i];
+    for (let j = 1; j <= b.length; j++) {
+      jetzt[j] = Math.min(vor[j] + 1, jetzt[j - 1] + 1, vor[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    vor = jetzt;
+  }
+  return vor[b.length];
+}
+
+/** Bekannte Bezeichnung im Text; lange Wörter auch mit bis zu zwei Lesefehlern. */
+function bekannteBezeichnung(s) {
+  const klein = s.toLowerCase();
+  const genau = TITEL.find((t) => klein.includes(t.toLowerCase()));
+  if (genau) return genau;
+  const worte = klein.split(/[\s.,;:()]+/).filter((w) => w.length >= 9);
+  return TITEL.find((t) => t.length >= 10
+    && worte.some((w) => Math.abs(w.length - t.length) <= 2 && abstand(w, t.toLowerCase()) <= 2));
+}
+
 /** Betreff: Zeile hinter "Betreff:" oder die letzten Zeilen vor der Anrede. */
 function betreffZeilen(text) {
   const zeilen = text.split('\n').map((z) => z.replace(/\s+/g, ' ').trim());
   const direkt = zeilen.map((z) => /^(?:betreff|betrifft)\s*:\s*(.{4,})$/i.exec(z)?.[1]).find(Boolean);
   if (direkt) return [direkt];
-  let i = zeilen.findIndex((z) => /^(sehr geehrte|liebe[rs]? |guten tag|hallo |werte[rs]? )/i.test(z)) - 1;
+  let i = zeilen.findIndex((z) => /^\W*(s.{1,2}hr\s?g.{1,2}hrte|liebe[rs]? |guten tag|hallo |werte[rs]? )/i.test(z)) - 1;
   if (i < 0) return [];
   while (i >= 0 && !zeilen[i]) i--;
   const r = [];
@@ -72,9 +95,8 @@ function betreffZeilen(text) {
 }
 
 function titelFinden(text) {
-  const bekannt = (s) => TITEL.find((t) => s.toLowerCase().includes(t.toLowerCase()));
   const betreff = betreffZeilen(text);
-  const ausBetreff = betreff.map(bekannt).find(Boolean);
+  const ausBetreff = betreff.map(bekannteBezeichnung).find(Boolean);
   if (ausBetreff) return ausBetreff;
   const [z = ''] = betreff;
   const buchstaben = (z.match(/\p{L}/gu) ?? []).length;
@@ -84,7 +106,7 @@ function titelFinden(text) {
     && !/^(herrn?|frau|familie)\b/i.test(z)
     && !/\b\d{4,5} \p{Lu}/u.test(z);
   if (taugt) return z.replace(/^[^\p{L}\d]+|[^\p{L}\d)]+$/gu, '').slice(0, 60).trim();
-  return bekannt(text) ?? '';
+  return bekannteBezeichnung(text) ?? '';
 }
 
 function absenderFinden(text, bekannte, stelle) {

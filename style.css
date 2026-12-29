@@ -45,6 +45,8 @@ input, textarea { width: 100%; border: 1px solid var(--linie); background: var(-
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { min-height: 44px; border-radius: 22px; }
 .chips button[aria-pressed="true"] { background: var(--akzent); color: var(--auf-akzent); border-color: var(--akzent); font-weight: 600; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; margin: 0 0 10px; padding: 10px; font-size: .85rem; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; }
 #seiten { display: flex; gap: 12px; overflow-x: auto; padding: 4px 0 10px; }
 .seite { flex: 0 0 132px; }
 .seite img { width: 132px; height: 176px; object-fit: contain; background: var(--flaeche); border: 1px solid var(--linie); display: block; }

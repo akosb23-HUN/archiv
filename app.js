@@ -384,11 +384,14 @@ async function auswerten() {
   const meiner = ++lauf;
   wartet = true;
   $('b-erneut').hidden = true;
+  $('erkannt-box').hidden = true;
   $('lesen').textContent = 'Text wird gelesen …';
   const texte = await Promise.all(seiten.map((s) => s.text));
   if (meiner !== lauf) return;
   wartet = false;
   $('b-erneut').hidden = !texte.includes(null);
+  $('erkannt').textContent = texte.map((t) => t ?? '').join('\n\n').trim() || '(nichts erkannt)';
+  $('erkannt-box').hidden = false;
   if (texte.every((t) => t === null)) {
     $('lesen').textContent = `Der Text konnte nicht gelesen werden. Du kannst die Angaben selbst ausfüllen. Grund: ${seiten.find((s) => s.fehler)?.fehler}`;
     return;
@@ -458,11 +461,19 @@ $('f-doku').addEventListener('submit', async (e) => {
 });
 
 // ---------- Start ----------
-if (navigator.serviceWorker?.controller) {
+if (navigator.serviceWorker) {
   // Neue Fassung geladen: gleich übernehmen, aber nie mitten in einem Dokument.
+  let ersteEinrichtung = !navigator.serviceWorker.controller; // das ist noch kein Update
+  let neu = false;
+  const uebernehmen = () => {
+    if (neu && !$('s-start').hidden && !seiten.length && !foto) location.reload();
+  };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (zugang && !$('s-start').hidden && !seiten.length && !foto) location.reload();
-  }, { once: true });
+    if (ersteEinrichtung) { ersteEinrichtung = false; return; }
+    neu = true;
+    uebernehmen();
+  });
+  setInterval(uebernehmen, 3000);
 }
 
 async function offlineVorbereiten() {
@@ -471,7 +482,9 @@ async function offlineVorbereiten() {
     return;
   }
   try {
-    await navigator.serviceWorker.register('sw.js');
+    const eintrag = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    // Handys öffnen die App oft nur wieder, statt sie neu zu laden: dann selbst nach Updates sehen.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) eintrag.update().catch(() => {}); });
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) {
       await new Promise((ok) => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
