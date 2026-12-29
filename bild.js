@@ -82,6 +82,12 @@ export function eckenFinden(canvas) {
     const [x1, y1] = ecken[i], [x2, y2] = ecken[(i + 1) % 4];
     viereck += (x1 * y2 - x2 * y1) / 2;
   }
+  // Muss ungefähr rechteckig sein, sonst wurde der Tisch mit dem Blatt verwechselt
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = ecken[(i + 3) % 4], [bx, by] = ecken[i], [cx, cy] = ecken[(i + 1) % 4];
+    const cos = ((ax - bx) * (cx - bx) + (ay - by) * (cy - by)) / (Math.hypot(ax - bx, ay - by) * Math.hypot(cx - bx, cy - by));
+    if (!(Math.abs(cos) < 0.42)) return ganzesBild();
+  }
   // Muss groß genug sein und die Fläche gut ausfüllen
   if (viereck < n * 0.2 || flaeche / viereck < 0.7) return ganzesBild();
   return ecken.map(([x, y]) => [Math.min(1, (x + 0.5) / w), Math.min(1, (y + 0.5) / h)]);

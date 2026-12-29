@@ -1,7 +1,7 @@
 import { fotoLaden, eckenFinden, ganzesBild, begradigen, drehen, alsJpeg, pdfBauen } from './bild.js';
 import { vorschlagen, heuteIso } from './vorschlag.js';
 import { warteschlange, entwurf } from './speicher.js';
-import { bereitmachen, lesen } from './texterkennung.js';
+import { bereitmachen, lesen, beiFortschritt } from './texterkennung.js';
 
 const $ = (id) => document.getElementById(id);
 const START = ['Finanzen', 'Versicherung', 'Gesundheit', 'Haus', 'Auto', 'Arbeit', 'Behörden', 'Sonstiges'];
@@ -247,8 +247,27 @@ $('b-ecken-ok').addEventListener('click', async (e) => {
 // ---------- Seiten ----------
 function seiteAus({ jpeg, w, h }) {
   const s = { nr: naechsteNr++, jpeg, w, h, url: URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' })) };
-  s.text = lesen(jpeg).catch(() => null); // null = Texterkennung ging nicht
+  textLesen(s);
   return s;
+}
+
+function textLesen(s) {
+  s.fehler = null;
+  s.text = lesen(s.jpeg).then(async ({ text, viertel }) => {
+    if (viertel) await aufrichten(s, viertel);
+    return text;
+  }).catch((e) => { s.fehler = e.message; return null; }); // null = Texterkennung ging nicht
+}
+
+/** Quer oder kopfüber fotografierte Seite richtig herum drehen. */
+async function aufrichten(s, viertel) {
+  let c = await fotoLaden(new Blob([s.jpeg], { type: 'image/jpeg' }));
+  for (let i = 0; i < viertel; i++) c = drehen(c);
+  const jpeg = await (await alsJpeg(c)).arrayBuffer();
+  if (!seiten.includes(s)) return;
+  URL.revokeObjectURL(s.url);
+  Object.assign(s, { jpeg, w: c.width, h: c.height, url: URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' })) });
+  seitenZeigen();
 }
 
 async function seiteDazu(canvas, statt) {
@@ -354,13 +373,24 @@ $('b-neu-ok').addEventListener('click', neueKategorie);
 $('neu-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); neueKategorie(); } });
 for (const f of ['absender', 'titel', 'datum', 'adresse-absender', 'merkmale']) $(f).addEventListener('input', () => angefasst.add(f));
 
+beiFortschritt((t) => { if (wartet) $('lesen').textContent = t; });
+$('b-erneut').addEventListener('click', () => {
+  seiten.filter((s) => s.fehler).forEach(textLesen);
+  auswerten();
+});
+
+let wartet = false; // Fortschritt nur zeigen, solange auf den Text gewartet wird
 async function auswerten() {
   const meiner = ++lauf;
+  wartet = true;
+  $('b-erneut').hidden = true;
   $('lesen').textContent = 'Text wird gelesen …';
   const texte = await Promise.all(seiten.map((s) => s.text));
   if (meiner !== lauf) return;
+  wartet = false;
+  $('b-erneut').hidden = !texte.includes(null);
   if (texte.every((t) => t === null)) {
-    $('lesen').textContent = 'Texterkennung nicht verfügbar. Bitte fülle die Angaben selbst aus.';
+    $('lesen').textContent = `Der Text konnte nicht gelesen werden. Du kannst die Angaben selbst ausfüllen. Grund: ${seiten.find((s) => s.fehler)?.fehler}`;
     return;
   }
   const v = vorschlagen(texte.filter(Boolean).join('\n'), { kategorien, personen, gemeinsam, absender: bekannte });
@@ -394,6 +424,7 @@ $('f-doku').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!person) { $('doku-fehler').textContent = 'Bitte wähle, für wen das Dokument ist.'; return; }
   if (!gewaehlt) { $('doku-fehler').textContent = 'Bitte wähle eine Kategorie.'; return; }
+  wartet = false;
   const knopf = e.submitter ?? $('f-doku').querySelector('.haupt');
   knopf.disabled = true;
   try {
@@ -410,7 +441,9 @@ $('f-doku').addEventListener('submit', async (e) => {
       return;
     }
     $('lesen').textContent = 'Dokument wird fertiggestellt …';
-    meta.text = (await Promise.all(seiten.map((s) => s.text))).filter(Boolean).join('\n\n');
+    // Höchstens kurz auf den Text warten: Ablegen muss immer möglich sein.
+    const spaetestens = new Promise((ok) => { setTimeout(ok, 10000, null); });
+    meta.text = (await Promise.all(seiten.map((s) => Promise.race([s.text, spaetestens])))).filter(Boolean).join('\n\n');
     await warteschlange.dazu({ id: neueId(), meta, pdf });
     if (meta.absender) { bekannte[meta.absender] = { kategorie: meta.kategorie, person: meta.person, adresse: meta.adresse }; merk.sichern('absender', bekannte); }
     await verwerfen();
@@ -425,6 +458,13 @@ $('f-doku').addEventListener('submit', async (e) => {
 });
 
 // ---------- Start ----------
+if (navigator.serviceWorker?.controller) {
+  // Neue Fassung geladen: gleich übernehmen, aber nie mitten in einem Dokument.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (zugang && !$('s-start').hidden && !seiten.length && !foto) location.reload();
+  }, { once: true });
+}
+
 async function offlineVorbereiten() {
   if (!('serviceWorker' in navigator)) {
     $('offline-info').textContent = 'Dieser Browser unterstützt den Betrieb ohne Internet nicht.';
