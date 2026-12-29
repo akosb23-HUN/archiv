@@ -19,7 +19,7 @@
   <section id="s-koppeln" hidden>
     <svg class="logo" viewBox="137 187 336 303" aria-hidden="true"><path fill="#66849c" d="M217 250C210 241 201 237 189 237A52 52 0 0 0 137 289V438A52 52 0 0 0 189 490H348A54 54 0 0 0 402 438V428C396 434 386 438 375 438H217Z"/><path fill="currentColor" d="M217 187H386A67 67 0 0 1 453 254C453 278 440 298 420 311C452 318 473 343 473 374A64 64 0 0 1 409 438H402V428C407 420 409 412 409 402C409 380 393 364 371 364H217V311H357A30.5 30.5 0 0 0 357 250H217Z"/></svg>
     <h1>Mit Google Drive verbinden</h1>
-    <p>Füge die Adresse deines Google-Skripts und den Kopplungscode ein. Das ist nur einmal pro Handy nötig.</p>
+    <p>Füge die Adresse deines Google-Skripts und den Kopplungscode ein. Das ist nur einmal pro Gerät nötig.</p>
     <form id="f-koppeln">
       <label for="adresse">Adresse des Skripts</label>
       <input id="adresse" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/…/exec" required>
@@ -46,6 +46,11 @@
       <button class="haupt gross" id="b-mehrere">Mehrere Seiten fotografieren</button>
       <button id="b-galerie">Fotos aus der Galerie</button>
     </div>
+    <div id="ablage">
+      <p><strong>Dateien hierher ziehen</strong></p>
+      <p class="klein">PDFs, Bilder oder ganze Ordner. Jede Datei wird ein eigenes Dokument.</p>
+      <button type="button" id="b-dateien">Dateien auswählen</button>
+    </div>
     <p class="klein">Mehrere Seiten werden zusammen als ein Dokument abgelegt, auch bei mehreren Fotos aus der Galerie.</p>
     <div id="wartend-box" hidden>
       <h2>Wartet auf die Übertragung</h2>
@@ -56,8 +61,47 @@
       <ul id="zuletzt" class="liste"></ul>
     </div>
     <p id="offline-info" class="klein"></p>
-    <p class="klein">Fassung a132f7</p>
+    <p class="klein">Fassung 598501</p>
   </section>
+
+  <section id="s-stapel" hidden>
+    <h1>Dateien ablegen</h1>
+    <p id="stapel-stand" class="status" role="status"></p>
+    <div class="felder">
+      <label>Für alle: Person <select id="alle-person"></select></label>
+      <label>Für alle: Akt <select id="alle-akt"></select></label>
+    </div>
+    <div id="stapel"></div>
+    <div class="knoepfe">
+      <button type="button" class="haupt gross" id="b-stapel-ablegen"></button>
+      <button type="button" id="b-stapel-mehr">Weitere Dateien auswählen</button>
+      <button type="button" id="b-stapel-weg" class="leise">Liste leeren</button>
+    </div>
+  </section>
+  <template id="stapel-vorlage">
+    <article class="karte">
+      <div class="karte-kopf">
+        <strong data-f="name"></strong>
+        <button type="button" data-f="ansehen">Ansehen</button>
+        <button type="button" data-f="weg">Entfernen</button>
+      </div>
+      <p class="status" data-f="stand"></p>
+      <div class="felder">
+        <label>Person <select data-f="person"></select></label>
+        <label>Kategorie <select data-f="kategorie"></select></label>
+        <label>Akt <select data-f="akt"></select></label>
+        <label>Datum <input data-f="datum" type="date"></label>
+        <label>Absender <input data-f="absender" list="absender-liste" maxlength="60"></label>
+        <label>Bezeichnung <input data-f="titel" maxlength="60"></label>
+      </div>
+      <details>
+        <summary>Suchwörter, Adresse und Notiz</summary>
+        <label>Suchwörter und Nummern <textarea data-f="merkmale" rows="2" maxlength="500"></textarea></label>
+        <label>Adresse des Absenders <input data-f="adresse" maxlength="150" autocomplete="off"></label>
+        <label>Notiz (Freitext) <textarea data-f="notiz" rows="2" maxlength="1000"></textarea></label>
+      </details>
+    </article>
+  </template>
 
   <section id="s-ecken" hidden>
     <h1>Ränder prüfen</h1>
@@ -133,6 +177,7 @@
 </main>
 <div id="meldung" role="status" hidden></div>
 <input id="i-kamera" type="file" accept="image/*" capture="environment" hidden>
+<input id="i-dateien" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden>
 <input id="i-galerie" type="file" accept="image/*" multiple hidden>
 <script type="module" src="app.js"></script>
 </body>

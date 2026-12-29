@@ -20,7 +20,7 @@ async function tun(store, modus, fn) {
     const t = d.transaction(store, modus);
     const r = fn(t.objectStore(store));
     t.oncomplete = () => ok(r?.result);
-    t.onerror = t.onabort = () => fehler(t.error ?? new Error('Speichern am Handy fehlgeschlagen'));
+    t.onerror = t.onabort = () => fehler(t.error ?? new Error('Der Speicher ist nicht verfügbar'));
   });
 }
 

@@ -2,6 +2,7 @@ import { fotoLaden, eckenFinden, ganzesBild, begradigen, drehen, alsJpeg, pdfBau
 import { vorschlagen, heuteIso, lesbarerName } from './vorschlag.js';
 import { warteschlange, entwurf } from './speicher.js';
 import { bereitmachen, lesen, beiFortschritt } from './texterkennung.js';
+import { stapelEinrichten } from './stapel.js';
 
 const $ = (id) => document.getElementById(id);
 const START = [
@@ -122,8 +123,8 @@ async function abgleichen() {
       zeige('koppeln');
     } else {
       $('verbindung').textContent = e.status
-        ? `Fehler beim Übertragen: ${e.message}. Deine Dokumente bleiben am Handy gespeichert.`
-        : 'Google Drive ist gerade nicht erreichbar. Dokumente warten am Handy und werden später gesendet.';
+        ? `Fehler beim Übertragen: ${e.message}. Deine Dokumente bleiben auf diesem Gerät gespeichert.`
+        : 'Google Drive ist gerade nicht erreichbar. Dokumente warten auf diesem Gerät und werden später gesendet.';
     }
   } finally {
     laeuft = false;
@@ -168,7 +169,8 @@ $('f-koppeln').addEventListener('submit', async (e) => {
   try {
     statusMerken(await api('status'));
     merk.sichern('zugang', zugang);
-    zeige('start');
+    stapel.listenFuellen();
+    zeige(stapel.offen() ? 'stapel' : 'start');
     abgleichen();
   } catch (f) {
     $('koppeln-fehler').textContent = f.status === 401
@@ -412,6 +414,14 @@ function aktenZeigen() {
   }
 }
 
+/** Legt den Akt an, wenn es ihn noch nicht gibt; liefert seinen Namen. */
+function aktAnlegen(eingabe) {
+  const n = sauber(eingabe).slice(0, 40).trim();
+  if (!n) return null;
+  if (!kennt(akten, n)) { neueAkten.push(n); aktenUebernehmen(akten); }
+  return akten.find((a) => a.toLowerCase() === n.toLowerCase());
+}
+
 for (const wo of ['start', 'doku']) {
   const [wahl, neu, name] = ['', '-neu', '-name'].map((e) => $(`akt-${wo}${e}`));
   const setzen = (a) => {
@@ -421,11 +431,10 @@ for (const wo of ['start', 'doku']) {
     aktenZeigen();
   };
   const anlegen = () => {
-    const n = sauber(name.value);
-    if (!n) return;
+    const a = aktAnlegen(name.value);
+    if (!a) return;
     name.value = '';
-    if (!kennt(akten, n)) { neueAkten.push(n); aktenUebernehmen(akten); }
-    setzen(akten.find((a) => a.toLowerCase() === n.toLowerCase()));
+    setzen(a);
   };
   wahl.addEventListener('change', () => {
     if (wahl.value !== NEUER_AKT) return setzen(wahl.value);
@@ -443,30 +452,38 @@ document.addEventListener('pointerdown', (e) => {
   if (/^akt-.*-name$/.test(f?.id) && e.target !== f) f.blur();
 }, true);
 
-function neueKategorie() {
-  const name = sauber($('neu-name').value);
-  if (!name) return;
+function kategorieAnlegen(eingabe) {
+  const name = sauber(eingabe).slice(0, 40).trim();
+  if (!name) return null;
   if (!kennt(kategorien, name)) {
     neueKategorien.push(name);
     kategorienUebernehmen(kategorien);
+    // Ohne Internet wird sie mit dem Dokument angelegt.
+    api('kategorie', { name }).catch(() => {});
   }
-  gewaehlt = kategorien.find((k) => k.toLowerCase() === name.toLowerCase());
+  return kategorien.find((k) => k.toLowerCase() === name.toLowerCase());
+}
+
+function neueKategorie() {
+  const k = kategorieAnlegen($('neu-name').value);
+  if (!k) return;
+  gewaehlt = k;
   angefasst.add('kategorie');
   $('neu-name').value = '';
   $('neu-box').hidden = true;
   kategorienZeigen();
-  // Ohne Internet wird sie mit dem Dokument angelegt.
-  api('kategorie', { name }).catch(() => {});
 }
 $('b-neu-ok').addEventListener('click', neueKategorie);
 $('neu-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); neueKategorie(); } });
 for (const f of ['absender', 'titel', 'datum', 'adresse-absender', 'merkmale']) $(f).addEventListener('input', () => angefasst.add(f));
 
-beiFortschritt((t) => { if (wartet) $('lesen').textContent = t; });
+beiFortschritt((t) => { if (wartet) $('lesen').textContent = t; stapel.fortschritt(t); });
 $('b-erneut').addEventListener('click', () => {
   seiten.filter((s) => s.fehler).forEach(textLesen);
   auswerten();
 });
+
+const vorschlagFuer = (text) => vorschlagen(text, { akten: akten ?? [], kategorien, personen, gemeinsam, absender: bekannte });
 
 let wartet = false; // Fortschritt nur zeigen, solange auf den Text gewartet wird
 async function auswerten() {
@@ -485,7 +502,7 @@ async function auswerten() {
     $('lesen').textContent = `Der Text konnte nicht gelesen werden. Du kannst die Angaben selbst ausfüllen. Grund: ${seiten.find((s) => s.fehler)?.fehler}`;
     return;
   }
-  const v = vorschlagen(texte.filter(Boolean).join('\n'), { akten: akten ?? [], kategorien, personen, gemeinsam, absender: bekannte });
+  const v = vorschlagFuer(texte.filter(Boolean).join('\n'));
   if (!angefasst.has('person')) { person = v.person; personenZeigen(); }
   if (!angefasst.has('kategorie')) { gewaehlt = v.kategorie; kategorienZeigen(); }
   if (!angefasst.has('akt')) { akt = v.akt; aktenZeigen(); }
@@ -515,6 +532,13 @@ $('b-abbrechen').addEventListener('click', () => { if (confirm('Dokument mit all
 
 const neueId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+async function einreihen(meta, pdf) {
+  await warteschlange.dazu({ id: neueId(), meta, pdf });
+  if (!meta.absender) return;
+  bekannte[meta.absender] = { kategorie: meta.kategorie, person: meta.person, adresse: meta.adresse, akt: meta.akt };
+  merk.sichern('absender', bekannte);
+}
+
 $('f-doku').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!person) { $('doku-fehler').textContent = 'Bitte wähle, für wen das Dokument ist.'; return; }
@@ -539,17 +563,34 @@ $('f-doku').addEventListener('submit', async (e) => {
     // Höchstens kurz auf den Text warten: Ablegen muss immer möglich sein.
     const spaetestens = new Promise((ok) => { setTimeout(ok, 10000, null); });
     meta.text = (await Promise.all(seiten.map((s) => Promise.race([s.text, spaetestens])))).filter(Boolean).join('\n\n');
-    await warteschlange.dazu({ id: neueId(), meta, pdf });
-    if (meta.absender) { bekannte[meta.absender] = { kategorie: meta.kategorie, person: meta.person, adresse: meta.adresse, akt }; merk.sichern('absender', bekannte); }
+    await einreihen(meta, pdf);
     await verwerfen();
     await listen();
     melden('Dokument gespeichert');
     abgleichen();
   } catch (f) {
-    $('doku-fehler').textContent = `Speichern am Handy fehlgeschlagen: ${f.message}`;
+    $('doku-fehler').textContent = `Speichern fehlgeschlagen: ${f.message}`;
   } finally {
     knopf.disabled = false;
   }
+});
+
+// ---------- Dateien am PC ----------
+const stapel = stapelEinrichten({
+  listen: () => ({ personen, kategorien, akten }),
+  vorwahl,
+  vorschlagen: vorschlagFuer,
+  ablegen: einreihen,
+  kategorieAnlegen,
+  aktAnlegen,
+  zeige: (name) => {
+    zeige(name);
+    $('absender-liste').replaceChildren(...Object.keys(bekannte).filter(lesbarerName).sort().map((a) => new Option(a)));
+  },
+  offen: () => Boolean(zugang) && !(($('s-start').hidden) && $('s-stapel').hidden),
+  melden,
+  uebertragen: () => { listen(); abgleichen(); },
+  maxPdf: MAX_PDF,
 });
 
 // ---------- Start ----------
