@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dokumentenarchiv</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f4d45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Archiv">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="s-koppeln" hidden>
+    <h1>Mit Google Drive verbinden</h1>
+    <p>Füge die Adresse deines Google-Skripts und den Kopplungscode ein. Das ist nur einmal pro Handy nötig.</p>
+    <form id="f-koppeln">
+      <label for="adresse">Adresse des Skripts</label>
+      <input id="adresse" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/…/exec" required>
+      <label for="code">Kopplungscode</label>
+      <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <p id="koppeln-fehler" class="fehler" role="alert"></p>
+      <button class="haupt">Verbinden</button>
+    </form>
+  </section>
+
+  <section id="s-start" hidden>
+    <h1>Dokumentenarchiv</h1>
+    <p id="verbindung" class="status" role="status"></p>
+    <div class="knoepfe">
+      <button class="haupt gross" id="b-foto">Dokument fotografieren</button>
+      <button id="b-galerie">Fotos aus der Galerie</button>
+    </div>
+    <div id="wartend-box" hidden>
+      <h2>Wartet auf die Übertragung</h2>
+      <ul id="wartend" class="liste"></ul>
+    </div>
+    <div id="zuletzt-box" hidden>
+      <h2>Zuletzt abgelegt</h2>
+      <ul id="zuletzt" class="liste"></ul>
+    </div>
+    <p id="offline-info" class="klein"></p>
+  </section>
+
+  <section id="s-ecken" hidden>
+    <h1>Ränder prüfen</h1>
+    <div id="buehne"><canvas id="vorschau"></canvas><svg id="rahmen" preserveAspectRatio="none"><polygon></polygon></svg></div>
+    <p class="klein">Ziehe die Punkte auf die Ecken des Blatts.</p>
+    <div class="reihe">
+      <button id="b-ecken-weg">Verwerfen</button>
+      <button id="b-ganz">Ganzes Bild</button>
+      <button id="b-ecken-ok" class="haupt">Übernehmen</button>
+    </div>
+  </section>
+
+  <section id="s-doku" hidden>
+    <h1>Neues Dokument</h1>
+    <div id="seiten"></div>
+    <div class="reihe">
+      <button id="b-weitere">+ Seite fotografieren</button>
+      <button id="b-weitere-galerie">+ Aus Galerie</button>
+    </div>
+    <p id="lesen" class="status" role="status"></p>
+    <form id="f-doku">
+      <fieldset>
+        <legend>Für wen?</legend>
+        <div id="personen" class="chips"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Kategorie</legend>
+        <div id="kategorien" class="chips"></div>
+        <div id="neu-box" class="reihe" hidden>
+          <input id="neu-name" aria-label="Name der neuen Kategorie" placeholder="Neue Kategorie" maxlength="40">
+          <button type="button" id="b-neu-ok">Hinzufügen</button>
+        </div>
+      </fieldset>
+      <label for="absender">Absender</label>
+      <input id="absender" list="absender-liste" maxlength="60" placeholder="z. B. Stadtwerke">
+      <datalist id="absender-liste"></datalist>
+      <label for="titel">Bezeichnung</label>
+      <input id="titel" maxlength="60" placeholder="z. B. Rechnung">
+      <label for="datum">Datum des Dokuments</label>
+      <input id="datum" type="date" required>
+      <label for="adresse-absender">Adresse des Absenders</label>
+      <input id="adresse-absender" maxlength="150" autocomplete="off">
+      <label for="merkmale">Suchwörter und Nummern</label>
+      <textarea id="merkmale" rows="2" maxlength="500"></textarea>
+      <label for="notiz">Notiz (Freitext)</label>
+      <textarea id="notiz" rows="3" maxlength="1000" placeholder="z. B. Garantie Waschmaschine"></textarea>
+      <p class="klein">Alle Angaben findest du später über die Suche in Google Drive.</p>
+      <p id="doku-fehler" class="fehler" role="alert"></p>
+      <button class="haupt gross">Ablegen</button>
+      <button type="button" id="b-abbrechen" class="leise">Dokument verwerfen</button>
+    </form>
+  </section>
+</main>
+<div id="meldung" role="status" hidden></div>
+<input id="i-kamera" type="file" accept="image/*" capture="environment" hidden>
+<input id="i-galerie" type="file" accept="image/*" multiple hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

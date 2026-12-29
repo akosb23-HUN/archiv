@@ -1,0 +1,74 @@
+// Bekannte Firmen und Stellen sowie Merkmale (Adresse, Nummern, Betrag) für die Suche.
+
+// [Name, Kategorie, Schreibweisen im Brief, zusätzliche Suchwörter]
+const STELLEN = [
+  ['Generali', 'Versicherung', ['generali']],
+  ['UNIQA', 'Versicherung', ['uniqa']],
+  ['Wiener Städtische', 'Versicherung', ['wiener städtische']],
+  ['Allianz', 'Versicherung', ['allianz']],
+  ['Zürich Versicherung', 'Versicherung', ['zürich versicherung', 'zurich versicherung', 'zürich versicherungs']],
+  ['Helvetia', 'Versicherung', ['helvetia']],
+  ['Merkur Versicherung', 'Versicherung', ['merkur versicherung']],
+  ['Donau Versicherung', 'Versicherung', ['donau versicherung']],
+  ['Grazer Wechselseitige', 'Versicherung', ['grazer wechselseitige', 'grawe']],
+  ['VAV Versicherung', 'Versicherung', ['vav versicherung', 'vav versicherungs']],
+  ['Österreichische Gesundheitskasse', 'Gesundheit',
+    ['österreichische gesundheitskasse', 'ögk', 'gebietskrankenkasse', 'wgkk', 'vgkk', 'tgkk', 'sgkk', 'noegkk', 'ooegkk'],
+    ['ÖGK', 'Gebietskrankenkasse', 'GKK', 'Krankenkasse', 'Sozialversicherung']],
+  ['SVS', 'Gesundheit', ['svs', 'sozialversicherung der selbständigen'], ['Sozialversicherung der Selbständigen', 'Krankenkasse']],
+  ['BVAEB', 'Gesundheit', ['bvaeb'], ['Krankenkasse', 'Sozialversicherung']],
+  ['Pensionsversicherungsanstalt', 'Behörden', ['pensionsversicherungsanstalt', 'pva'], ['PVA', 'Pension']],
+  ['Finanzamt', 'Behörden', ['finanzamt'], ['Steuer']],
+  ['AMS', 'Behörden', ['arbeitsmarktservice'], ['Arbeitsmarktservice']],
+  ['ÖAMTC', 'Auto', ['öamtc']],
+  ['ARBÖ', 'Auto', ['arbö']],
+];
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const zeilenVon = (text) => text.split('\n').map((z) => z.replace(/\s+/g, ' ').trim()).filter(Boolean);
+
+/** Nur der Briefkopf zählt: sonst würde jede Bank in der Fußzeile zum Absender. */
+export function stelleFinden(text) {
+  const kopf = zeilenVon(text).slice(0, 8).join('\n');
+  for (const [name, kategorie, schreibweisen, suchworte = []] of STELLEN) {
+    if (schreibweisen.some((s) => new RegExp(`(?<![\\p{L}\\d])${escape(s)}(?![\\p{L}\\d])`, 'iu').test(kopf))) {
+      return { name, kategorie, suchworte };
+    }
+  }
+  return null;
+}
+
+/** Suchwörter zu einem Absender, auch wenn er von Hand eingetragen wurde. */
+export function suchworteZu(absender) {
+  return absender ? stelleFinden(absender)?.suchworte ?? [] : [];
+}
+
+const ADRESSE = /(\p{Lu}[\p{L}.\- ]{2,40} \d{1,4} ?[a-zA-Z]?(?:\/\d{1,4})*)\s*[,|\n·•-]?\s*((?:[AD]-)?\d{4,5} \p{Lu}[\p{L}.\-]+(?: [\p{Lu}(][\p{L}.\-)]+)?)/gu;
+
+export function adresseFinden(text, personen = []) {
+  const t = zeilenVon(text).join('\n');
+  const ohne = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const namen = personen.map(ohne);
+  for (const m of t.matchAll(ADRESSE)) {
+    // Steht davor ein Mensch, ist es die eigene Adresse (Empfänger).
+    const davor = ohne(t.slice(Math.max(0, m.index - 60), m.index));
+    if (/\b(herrn?|frau|familie|fam\.)/.test(davor) || namen.some((n) => davor.includes(n))) continue;
+    return `${m[1].trim()}, ${m[2].trim()}`;
+  }
+  return '';
+}
+
+export function nummernFinden(text) {
+  const r = [];
+  const dazu = (s) => { if (!r.includes(s)) r.push(s); };
+  const nummer = /(Polizzen|Policen|Kunden|Rechnungs|Vertrags|Versicherungs|Mitglieds|Schaden|Akten|Steuer)-?(?:nummer|nr\.?|zeichen)\s*[:.]?\s*([A-Z0-9][A-Z0-9/.-]{2,24})/gi;
+  for (const m of text.matchAll(nummer)) {
+    if (/\d/.test(m[2])) dazu(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}nummer ${m[2].replace(/[.-]+$/, '')}`);
+  }
+  for (const m of text.matchAll(/(Rechnung|Polizze)\s+Nr\.?\s*:?\s*([A-Z0-9][A-Z0-9/-]{2,24})/gi)) {
+    if (/\d/.test(m[2])) dazu(`${m[1].toLowerCase() === 'rechnung' ? 'Rechnungs' : 'Polizzen'}nummer ${m[2]}`);
+  }
+  const b = /(?:gesamtbetrag|rechnungsbetrag|zahlbetrag|endbetrag|gesamtsumme|jahresprämie|prämie|betrag|summe)[^\d\n]{0,25}(\d{1,3}(?:[. ]\d{3})*,\d{2}|\d+,\d{2})/i.exec(text);
+  if (b) dazu(`Betrag ${b[1]} Euro`);
+  return r.slice(0, 8);
+}
