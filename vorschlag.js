@@ -1,4 +1,4 @@
-import { stelleFinden, adresseFinden, nummernFinden, suchworteZu } from './merkmale.js';
+import { stelleFinden, stelleOftGenannt, adresseFinden, nummernFinden, suchworteZu } from './merkmale.js';
 
 // Leitet aus dem erkannten Text Kategorie, Datum, Absender und Titel ab.
 const STICHWORTE = {
@@ -16,7 +16,7 @@ const STICHWORTE = {
 const KAUF = /(?<!\p{L})(rechnung|lieferschein|kassenbon|kassabon|kaufbeleg|auftragsbestätigung|garantieschein|garantiekarte)/iu;
 
 const TITEL = [
-  'Aktivierungscode', 'Zugangsdaten', 'Grundriss', 'Einreichplan', 'Bauplan', 'Kreditvertrag', 'Auftragsbestätigung', 'Kostenvoranschlag', 'Terminbestätigung',
+  'Kreditkartenabrechnung', 'Aktivierungscode', 'Zugangsdaten', 'Grundriss', 'Einreichplan', 'Bauplan', 'Kreditvertrag', 'Auftragsbestätigung', 'Kostenvoranschlag', 'Terminbestätigung',
   'Kontoauszug', 'Gehaltsabrechnung', 'Lohnzettel', 'Mietvertrag', 'Arbeitsvertrag', 'Kaufvertrag',
   'Versicherungspolizze', 'Polizze', 'Versicherungsschein', 'Betriebskostenabrechnung', 'Jahresabrechnung',
   'Einkommensteuerbescheid', 'Bescheid', 'Befund', 'Rezept', 'Mahnung', 'Zahlungserinnerung', 'Gutschrift',
@@ -49,10 +49,11 @@ export function datumFinden(text, heute = heuteIso()) {
     const davor = text.slice(Math.max(0, index - 30), index).toLowerCase();
     let punkte = 0;
     if (/(datum|, am|, den|\bvom)[\s:]*$/.test(davor)) punkte += 2;
+    if (/(\bbis|gültig|ablauf|ablaufdatum)[\s:a-z]*$/.test(davor)) punkte -= 5;
     if (/(geb\.?|geboren|geburtsdatum)[\s:a-z]*$/.test(davor)) punkte -= 5;
     treffer.push({ iso, punkte, index });
   };
-  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)/g)) merken(+m[3], +m[2], +m[1], m.index);
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})[.,]\s?(\d{1,2})[.,]\s?(\d{4}|(?<=\.\s?)\d{2})(?!\d)/g)) merken(+m[3], +m[2], +m[1], m.index);
   for (const m of text.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) merken(+m[1], +m[2], +m[3], m.index);
   for (const m of text.matchAll(/(?<!\d)(\d{1,2})\.?\s+(\p{L}+)\s+(\d{4})(?!\d)/gu)) {
     const monat = MONATE[m[2].toLowerCase()];
@@ -98,6 +99,14 @@ function betreffZeilen(text) {
   return r;
 }
 
+/** "Aktivierungscode" allein sagt wenig: bei Karten die Art davorsetzen. */
+function mitKarte(titel, text) {
+  if (titel !== 'Aktivierungscode' && titel !== 'Zugangsdaten') return titel;
+  const karte = [['Kreditkarte', /kreditkarte|mastercard|visa\s?card|credit\s?card/i], ['Bankomatkarte', /bankomatkarte|debitkarte|debit\s?card/i]]
+    .find(([, m]) => m.test(text));
+  return karte ? `${karte[0]} ${titel}` : titel;
+}
+
 function titelFinden(text) {
   const betreff = betreffZeilen(text);
   const ausBetreff = betreff.map(bekannteBezeichnung).find(Boolean);
@@ -113,9 +122,19 @@ function titelFinden(text) {
   return bekannteBezeichnung(text) ?? '';
 }
 
+/** Unleserliches wie "8 MM RB AR2A OR AG" ist kein Name. */
+export function lesbarerName(name) {
+  const worte = name.split(/[\s,;]+/).filter((w) => w && !new RegExp(RECHTSFORM.source).test(w));
+  if (!worte.length) return false;
+  const gut = worte.filter((w) => /^[\p{L}.\-']{3,}$/u.test(w) && /[aeiouyäöü]/i.test(w) && /^(\p{Lu}+|\p{Lu}?\p{Ll}+|.*[-.'].*|\p{Lu}\p{Ll}+\p{Lu}\p{Ll}+)$/u.test(w));
+  if (worte.length === 3 && worte[1] === '&') return true; // H & M
+  if (worte.length <= 2) return worte.some((w) => (w.match(/\p{L}/gu) ?? []).length >= 2);
+  return gut.some((w) => w.length >= 4) && gut.length / worte.length >= 0.5;
+}
+
 function absenderFinden(text, bekannte, stelle) {
   const bekannt = Object.keys(bekannte)
-    .filter((a) => a.length >= 3 && alsWort(a).test(text))
+    .filter((a) => a.length >= 3 && lesbarerName(a) && alsWort(a).test(text))
     .sort((a, b) => b.length - a.length)[0];
   // "Generali Bank" im Brief ist genauer als ein gemerktes "Generali"
   const genauer = stelle && bekannt && stelle.name !== bekannt && alsWort(bekannt).test(stelle.name);
@@ -126,12 +145,14 @@ function absenderFinden(text, bekannte, stelle) {
     const m = RECHTSFORM.exec(z);
     if (!m) continue;
     const name = z.slice(0, m.index + m[0].length).replace(/^[^\p{L}\d]+/u, '').trim();
-    if (name.length >= 5 && name.length <= 60) return name;
+    if (name.length >= 5 && name.length <= 60 && lesbarerName(name)) return stelleFinden(name)?.name ?? name;
   }
+  const oft = !KAUF.test(text) && stelleOftGenannt(text);
+  if (oft) return oft.name;
   // sonst: erste Zeile im Briefkopf, die nach einem Namen aussieht
   return zeilen.slice(0, 5).find((z) => {
     const buchstaben = (z.match(/\p{L}/gu) ?? []).length;
-    return z.length >= 4 && z.length <= 45 && buchstaben / z.length > 0.75 && !TITEL.some((t) => alsWort(t).test(z));
+    return z.length >= 4 && z.length <= 45 && buchstaben / z.length > 0.75 && lesbarerName(z) && !TITEL.some((t) => alsWort(t).test(z));
   }) ?? '';
 }
 
@@ -156,9 +177,11 @@ function aktFinden(text, akten, zuletzt) {
 
 export function vorschlagen(text, { akten = [], kategorien = [], personen = [], gemeinsam, absender: bekannte = {}, heute } = {}) {
   const klein = text.toLowerCase();
-  const stelle = stelleFinden(text);
-  const absender = absenderFinden(text, bekannte, stelle);
-  const titel = titelFinden(text);
+  let imKopf = stelleFinden(text);
+  if (imKopf?.kategorie === 'Finanzen' && KAUF.test(text)) imKopf = null; // nur die Hausbank des Händlers
+  const absender = absenderFinden(text, bekannte, imKopf);
+  const stelle = imKopf ?? stelleFinden(absender);
+  const titel = mitKarte(titelFinden(text), text);
 
   const zuletzt = bekannte[absender];
   const person = personFinden(text, personen, gemeinsam)

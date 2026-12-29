@@ -5,6 +5,18 @@ const STELLEN = [
   // Banken zuerst: "Generali Bank" ist keine Versicherung
   ['Generali Bank', 'Finanzen', ['generali bank']],
   ['Allianz Bank', 'Finanzen', ['allianz bank']],
+  ['ING', 'Finanzen', ['ING', 'ing-diba', 'ing diba']],
+  ['Erste Bank', 'Finanzen', ['erste bank']],
+  ['Bank Austria', 'Finanzen', ['bank austria', 'unicredit']],
+  ['BAWAG', 'Finanzen', ['bawag', 'bawag p.s.k.']],
+  ['easybank', 'Finanzen', ['easybank']],
+  ['Hypo Vorarlberg', 'Finanzen', ['hypo vorarlberg']],
+  ['Raiffeisen', 'Finanzen', ['raiffeisen', 'raiffeisenbank', 'raiffeisenlandesbank']],
+  ['Volksbank', 'Finanzen', ['volksbank']],
+  ['Sparkasse', 'Finanzen', ['sparkasse']],
+  ['Santander', 'Finanzen', ['santander']],
+  ['card complete', 'Finanzen', ['card complete']],
+  ['PayLife', 'Finanzen', ['paylife']],
   ['Generali', 'Versicherung', ['generali']],
   ['UNIQA', 'Versicherung', ['uniqa']],
   ['Wiener Städtische', 'Versicherung', ['wiener städtische']],
@@ -30,23 +42,34 @@ const STELLEN = [
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const zeilenVon = (text) => text.split('\n').map((z) => z.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
-/** Nur der Briefkopf zählt: sonst würde jede Bank in der Fußzeile zum Absender. */
-export function stelleFinden(text) {
-  const kopf = zeilenVon(text).slice(0, 8).join('\n');
+/** Kurze Marken wie "ING" nur in Großbuchstaben: "Ing." ist ein Titel. */
+function muster(s) {
+  const marke = s.length <= 4 && s === s.toUpperCase();
+  return new RegExp(`(?<![\\p{L}\\d])${escape(s)}(?![\\p{L}\\d]${marke ? '|\\.' : ''})`, marke ? 'gu' : 'giu');
+}
+
+function stelleIn(text, mindestens) {
   for (const [name, kategorie, schreibweisen, suchworte = []] of STELLEN) {
-    if (schreibweisen.some((s) => new RegExp(`(?<![\\p{L}\\d])${escape(s)}(?![\\p{L}\\d])`, 'iu').test(kopf))) {
-      return { name, kategorie, suchworte };
-    }
+    if (schreibweisen.some((s) => (text.match(muster(s)) ?? []).length >= mindestens)) return { name, kategorie, suchworte };
   }
   return null;
 }
+
+/** Nur der Briefkopf zählt: sonst würde jede Bank in der Fußzeile zum Absender. */
+export function stelleFinden(text) {
+  const ohneBankdaten = zeilenVon(text).filter((z) => !/\b(iban|bic|bankverbindung)\b|^bank:/i.test(z));
+  return stelleIn(ohneBankdaten.slice(0, 8).join('\n'), 1);
+}
+
+/** Wird eine Stelle mehrfach genannt, ist sie es meist auch ohne lesbaren Briefkopf. */
+export const stelleOftGenannt = (text) => stelleIn(text, 2);
 
 /** Suchwörter zu einem Absender, auch wenn er von Hand eingetragen wurde. */
 export function suchworteZu(absender) {
   return absender ? stelleFinden(absender)?.suchworte ?? [] : [];
 }
 
-const ADRESSE = /(\p{Lu}[\p{L}.\- ]{2,40} \d{1,4}(?: ?[-–] ?\d{1,4})? ?[a-zA-Z]?(?:\/\d{1,4})*)\s*[,|\n·•-]?\s*((?:[AD]-)?\d{4,5} \p{Lu}[\p{L}.\-]+(?: [\p{Lu}(][\p{L}.\-)]+)?)/gu;
+const ADRESSE = /(\p{Lu}[\p{L}.\- ]{2,40} \d{1,4}(?: ?[-–] ?\d{1,4})? ?[a-zA-Z]?(?:\/\d{1,4})*)[\s,|·•-]+((?:[AD]-)?\d{4,5} \p{Lu}[\p{L}.\-]+(?: [\p{Lu}(][\p{L}.\-)]+)?)/gu;
 
 export function adresseFinden(text, personen = [], zeilen = Infinity) {
   const t = zeilenVon(text).slice(0, zeilen).join('\n');

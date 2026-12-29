@@ -1,7 +1,7 @@
 // Bildverarbeitung am Handy: laden, Ränder finden, begradigen, PDF bauen.
 
 /** Lädt ein Foto (richtig gedreht) in ein Canvas mit begrenzter Größe. */
-export async function fotoLaden(blob, maxSeite = 2600) {
+export async function fotoLaden(blob, maxSeite = 3600) {
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -104,7 +104,7 @@ function abbildung([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
 }
 
 /** Schneidet das Viereck aus und zieht es zu einem Rechteck gerade. */
-export function begradigen(canvas, ecken, maxSeite = 2200) {
+export function begradigen(canvas, ecken, maxSeite = 2800) {
   const p = ecken.map(([x, y]) => [x * (canvas.width - 1), y * (canvas.height - 1)]);
   const abstand = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let bw = Math.max(abstand(p[0], p[1]), abstand(p[3], p[2]), 1);

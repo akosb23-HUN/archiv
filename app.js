@@ -1,5 +1,5 @@
 import { fotoLaden, eckenFinden, ganzesBild, begradigen, drehen, alsJpeg, pdfBauen } from './bild.js';
-import { vorschlagen, heuteIso } from './vorschlag.js';
+import { vorschlagen, heuteIso, lesbarerName } from './vorschlag.js';
 import { warteschlange, entwurf } from './speicher.js';
 import { bereitmachen, lesen, beiFortschritt } from './texterkennung.js';
 
@@ -363,7 +363,7 @@ function dokuZuruecksetzen() {
   $('doku-fehler').textContent = '';
   $('neu-box').hidden = true;
   personenZeigen();
-  $('absender-liste').replaceChildren(...Object.keys(bekannte).sort().map((a) => new Option(a)));
+  $('absender-liste').replaceChildren(...Object.keys(bekannte).filter(lesbarerName).sort().map((a) => new Option(a)));
   kategorienZeigen();
 }
 
