@@ -1,8 +1,8 @@
 // Hält die App am Handy verfügbar, auch ohne Internet.
-const APP = 'archiv-app-eb1de256d06c';
+const APP = 'archiv-app-a132f74548af';
 const VENDOR = 'archiv-vendor-2'; // große Dateien der Texterkennung, bleiben bei App-Updates erhalten
 const DATEIEN = [
-  './', 'style.css', 'app.js', 'bild.js', 'vorschlag.js', 'merkmale.js', 'speicher.js', 'texterkennung.js',
+  './', 'style.css', 'app.js', 'bild.js', 'vorschlag.js', 'merkmale.js', 'urkunden.js', 'speicher.js', 'texterkennung.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
 ];
 

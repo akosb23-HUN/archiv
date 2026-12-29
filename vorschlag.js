@@ -1,4 +1,5 @@
 import { stelleFinden, stelleOftGenannt, adresseFinden, nummernFinden, suchworteZu } from './merkmale.js';
+import { urkundeFinden, urkundenDatum, urkundenStelle } from './urkunden.js';
 
 // Leitet aus dem erkannten Text Kategorie, Datum, Absender und Titel ab.
 const STICHWORTE = {
@@ -23,7 +24,31 @@ const TITEL = [
   'Rechnung', 'Honorarnote', 'Angebot', 'Lieferschein', 'Kündigung', 'Garantie', 'Zeugnis', 'Vertrag', 'Bestätigung',
 ];
 
+// Unter welchen Wörtern man die Dokumentart später noch suchen würde.
+const SUCHWORTE = [
+  [/rechnung$|honorarnote/i, ['Beleg']],
+  [/kreditkarte/i, ['Karte', 'Bank']],
+  [/kontoauszug/i, ['Bank', 'Konto']],
+  [/kreditvertrag/i, ['Darlehen', 'Finanzierung', 'Bank']],
+  [/gehaltsabrechnung|lohnabrechnung/i, ['Gehalt', 'Lohn', 'Gehaltszettel']],
+  [/lohnzettel/i, ['Gehalt', 'Jahreslohnzettel']],
+  [/einkommensteuerbescheid/i, ['Steuerausgleich', 'Arbeitnehmerveranlagung']],
+  [/mietvertrag/i, ['Miete', 'Wohnung']],
+  [/kaufvertrag/i, ['Kauf']],
+  [/arbeitsvertrag|dienstvertrag/i, ['Arbeitgeber', 'Anstellung']],
+  [/polizze|versicherungsschein/i, ['Versicherung', 'Versicherungsvertrag']],
+  [/betriebskosten/i, ['Nebenkosten', 'Wohnung']],
+  [/grundriss|bauplan|einreichplan/i, ['Plan', 'Bauunterlagen']],
+  [/befund/i, ['Arzt', 'Untersuchung']],
+  [/rezept/i, ['Medikament', 'Arzt']],
+  [/zeugnis/i, ['Schule', 'Ausbildung']],
+  [/garantie/i, ['Gewährleistung', 'Kaufbeleg']],
+  [/mahnung|zahlungserinnerung/i, ['Zahlungserinnerung', 'Offen']],
+];
+
 const MONATE = {
+  január: 1, február: 2, március: 3, április: 4, május: 5, június: 6, július: 7,
+  augusztus: 8, szeptember: 9, október: 10,
   jänner: 1, januar: 1, februar: 2, feber: 2, märz: 3, april: 4, mai: 5, juni: 6, juli: 7,
   august: 8, september: 9, oktober: 10, november: 11, dezember: 12,
 };
@@ -38,26 +63,43 @@ export function heuteIso(d = new Date()) {
   return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
 }
 
-export function datumFinden(text, heute = heuteIso()) {
+/** Alle Daten im Text mit ihrer Stelle, bis heute. */
+function alleDaten(text, heute) {
   const treffer = [];
-  const merken = (j, m, t, index) => {
+  const merken = (j, m, t, { index, 0: { length } }) => {
     if (j < 100) j += 2000;
     const iso = `${j}-${zwei(m)}-${zwei(t)}`;
     const d = new Date(`${iso}T00:00:00Z`);
     if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso) return;
-    if (iso > heute || j < 1950) return;
-    const davor = text.slice(Math.max(0, index - 30), index).toLowerCase();
-    let punkte = 0;
-    if (/(datum|, am|, den|\bvom)[\s:]*$/.test(davor)) punkte += 2;
-    if (/(\bbis|gültig|ablauf|ablaufdatum)[\s:a-z]*$/.test(davor)) punkte -= 5;
-    if (/(geb\.?|geboren|geburtsdatum)[\s:a-z]*$/.test(davor)) punkte -= 5;
-    treffer.push({ iso, punkte, index });
+    if (iso > heute || j < 1900) return;
+    if (!treffer.some((x) => x.index === index)) treffer.push({ iso, index, ende: index + length });
   };
-  for (const m of text.matchAll(/(?<!\d)(\d{1,2})[.,]\s?(\d{1,2})[.,]\s?(\d{4}|(?<=\.\s?)\d{2})(?!\d)/g)) merken(+m[3], +m[2], +m[1], m.index);
-  for (const m of text.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) merken(+m[1], +m[2], +m[3], m.index);
-  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\.?\s+(\p{L}+)\s+(\d{4})(?!\d)/gu)) {
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})[.,]\s?(\d{1,2})[.,]\s?(\d{4}|(?<=\.\s?)\d{2})(?!\d)/g)) merken(+m[3], +m[2], +m[1], m);
+  // Punkt verschluckt oder als Strich gelesen: "20.062015", "22-06-2015"
+  for (const m of text.matchAll(/(?<![\d.\/-])(\d{1,2})\s?[.,\/-]\s?(\d{2})\s?[.,\/-]?\s?((?:19|20)\d{2})(?!\d)/g)) merken(+m[3], +m[2], +m[1], m);
+  for (const m of text.matchAll(/(?<!\d)(\d{4})(?:-|\.\s?)(\d{2})(?:-|\.\s?)(\d{2})(?!\d)/g)) merken(+m[1], +m[2], +m[3], m);
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\.?\s*(\p{L}+)\s+(\d{4})(?!\d)/gu)) {
     const monat = MONATE[m[2].toLowerCase()];
-    if (monat) merken(+m[3], monat, +m[1], m.index);
+    if (monat) merken(+m[3], monat, +m[1], m);
+  }
+  for (const m of text.matchAll(/(?<!\d)(\d{4})\.\s*(\p{L}+)\s+(\d{1,2})(?!\d)/gu)) {
+    const monat = MONATE[m[2].toLowerCase()];
+    if (monat) merken(+m[1], monat, +m[3], m);
+  }
+  return treffer;
+}
+
+export function datumFinden(text, heute = heuteIso()) {
+  const treffer = alleDaten(text, heute);
+  const neuestes = Math.max(...treffer.map((t) => +t.iso.slice(0, 4)));
+  for (const t of treffer) {
+    const davor = text.slice(Math.max(0, t.index - 40), t.index).toLowerCase();
+    t.punkte = 0;
+    if (/(datum|, am|, den|\bvom)[\s:]*$/.test(davor)) t.punkte += 2;
+    if (/(\bbis|gültig|ablauf|ablaufdatum)[\s:a-z]*$/.test(davor)) t.punkte -= 5;
+    if (/(geb\.|geboren|geburtsdatum|geburtstag)[^\d\n]{0,25}\n?\s*$/.test(davor)) t.punkte -= 7;
+    // Viel älter als der Rest: Geburtsdatum oder ein alter Bezug, nicht das Briefdatum
+    if (neuestes - +t.iso.slice(0, 4) >= 16) t.punkte -= 3;
   }
   treffer.sort((a, b) => b.punkte - a.punkte || a.index - b.index);
   return treffer.find((t) => t.punkte > -3)?.iso ?? null;
@@ -119,11 +161,18 @@ function titelFinden(text) {
     && !/^(herrn?|frau|familie)\b/i.test(z)
     && !/\b\d{4,5} \p{Lu}/u.test(z);
   if (taugt) return z.replace(/^[^\p{L}\d]+|[^\p{L}\d)]+$/gu, '').slice(0, 60).trim();
-  return bekannteBezeichnung(text) ?? '';
+  const art = bekannteBezeichnung(text);
+  if (art && art.length > 11) return art;
+  // "Leasingvertrag" sagt mehr als "Vertrag"
+  const ende = art ? escape(art) : '(?:urkunde|ausweis|bescheinigung|nachweis|erklärung|vollmacht|protokoll|gutachten|antrag|abrechnung)';
+  const wort = new RegExp(`(?<!\\p{L})\\p{L}{0,25}${ende}(?!\\p{L})`, 'iu').exec(text)?.[0];
+  if (wort) return wort[0].toUpperCase() + wort.slice(1).toLowerCase();
+  return art ?? '';
 }
 
 /** Unleserliches wie "8 MM RB AR2A OR AG" ist kein Name. */
 export function lesbarerName(name) {
+  if (/^(bundes)?republik\b|^(österreich|deutschland)$/i.test(name.trim())) return false; // Überschrift, kein Absender
   const worte = name.split(/[\s,;]+/).filter((w) => w && !new RegExp(RECHTSFORM.source).test(w));
   if (!worte.length) return false;
   const gut = worte.filter((w) => /^[\p{L}.\-']{3,}$/u.test(w) && /[aeiouyäöü]/i.test(w) && /^(\p{Lu}+|\p{Lu}?\p{Ll}+|.*[-.'].*|\p{Lu}\p{Ll}+\p{Lu}\p{Ll}+)$/u.test(w));
@@ -132,9 +181,15 @@ export function lesbarerName(name) {
   return gut.some((w) => w.length >= 4) && gut.length / worte.length >= 0.5;
 }
 
+/** Kurze Marken wie "ING" nur in Großbuchstaben, sonst passt der Titel "Ing.". */
+function nenntName(text, name) {
+  if (name.length > 4 || name !== name.toUpperCase()) return alsWort(name).test(text);
+  return new RegExp(`(?<![\\p{L}\\d])${escape(name)}(?![\\p{L}\\d.])`, 'u').test(text);
+}
+
 function absenderFinden(text, bekannte, stelle) {
   const bekannt = Object.keys(bekannte)
-    .filter((a) => a.length >= 3 && lesbarerName(a) && alsWort(a).test(text))
+    .filter((a) => a.length >= 3 && lesbarerName(a) && nenntName(text, a))
     .sort((a, b) => b.length - a.length)[0];
   // "Generali Bank" im Brief ist genauer als ein gemerktes "Generali"
   const genauer = stelle && bekannt && stelle.name !== bekannt && alsWort(bekannt).test(stelle.name);
@@ -177,19 +232,22 @@ function aktFinden(text, akten, zuletzt) {
 
 export function vorschlagen(text, { akten = [], kategorien = [], personen = [], gemeinsam, absender: bekannte = {}, heute } = {}) {
   const klein = text.toLowerCase();
-  let imKopf = stelleFinden(text);
+  const urkunde = urkundeFinden(text, (a, b) => Math.abs(a.length - b.length) <= 2 && abstand(a, b) <= 2);
+  let imKopf = urkunde ? null : stelleFinden(text);
   if (imKopf?.kategorie === 'Finanzen' && KAUF.test(text)) imKopf = null; // nur die Hausbank des Händlers
-  const absender = absenderFinden(text, bekannte, imKopf);
+  const absender = urkunde ? urkundenStelle(text, urkunde) : absenderFinden(text, bekannte, imKopf);
   const stelle = imKopf ?? stelleFinden(absender);
-  const titel = mitKarte(titelFinden(text), text);
+  const titel = urkunde?.titel ?? mitKarte(titelFinden(text), text);
 
   const zuletzt = bekannte[absender];
-  const person = personFinden(text, personen, gemeinsam)
-    ?? (personen.includes(zuletzt?.person) ? zuletzt.person : null);
+  const person = (urkunde?.gemeinsam && gemeinsam) || (personFinden(text, personen, gemeinsam)
+    ?? (personen.includes(zuletzt?.person) ? zuletzt.person : null));
 
   let kategorie = null;
   let gelernt = false;
-  if (kategorien.includes(zuletzt?.kategorie)) {
+  if (urkunde && kategorien.includes('Ausweise & Urkunden')) {
+    kategorie = 'Ausweise & Urkunden';
+  } else if (kategorien.includes(zuletzt?.kategorie)) {
     kategorie = zuletzt.kategorie;
     gelernt = true;
   } else if (kategorien.includes(stelle?.kategorie)) {
@@ -212,6 +270,9 @@ export function vorschlagen(text, { akten = [], kategorien = [], personen = [], 
     if (kauf && beste < 3) kategorie = 'Rechnungen';
   }
   const adresse = adresseFinden(text, personen, 15) || zuletzt?.adresse || adresseFinden(text, personen);
-  const merkmale = [...suchworteZu(absender), ...nummernFinden(text)].join(', ');
-  return { akt: aktFinden(text, akten, zuletzt), kategorie, gelernt, person, adresse, merkmale, absender, titel, datum: datumFinden(text, heute) };
+  const arten = urkunde?.suchworte ?? SUCHWORTE.find(([m]) => m.test(titel))?.[1] ?? [];
+  const merkmale = [...new Set([...suchworteZu(absender), ...arten, ...nummernFinden(text)])].join(', ');
+  // Der Akt "Hochzeit" passt auch zur Heiratsurkunde
+  const aktText = urkunde ? `${text}\n${urkunde.suchworte.join('\n')}` : text;
+  return { akt: aktFinden(aktText, akten, zuletzt), kategorie, gelernt, person, adresse, merkmale, absender, titel, datum: urkunde ? urkundenDatum(text, urkunde, alleDaten(text, heute ?? heuteIso()), heute ?? heuteIso()) : datumFinden(text, heute), urkunde: Boolean(urkunde) };
 }

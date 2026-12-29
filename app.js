@@ -493,11 +493,13 @@ async function auswerten() {
   if (!angefasst.has('adresse-absender')) $('adresse-absender').value = v.adresse;
   if (!angefasst.has('merkmale')) $('merkmale').value = v.merkmale;
   if (!angefasst.has('titel')) $('titel').value = v.titel;
-  if (!angefasst.has('datum')) $('datum').value = v.datum ?? heuteIso();
+  if (!angefasst.has('datum')) $('datum').value = v.datum ?? (v.urkunde ? '' : heuteIso());
   const erkannt = [v.person, v.kategorie, v.akt && akt === v.akt && `Akt ${v.akt}`].filter(Boolean).join(', ');
   const fehlt = [!person && 'die Person', !gewaehlt && 'die Kategorie'].filter(Boolean).join(' und ');
   $('lesen').textContent = [
     erkannt && `Vorschlag: ${erkannt}${v.gelernt ? ' (Kategorie wie zuletzt bei diesem Absender)' : ''}.`,
+    angefasst.has('datum') || v.datum ? ''
+      : v.urkunde ? 'Das Datum ist nicht sicher lesbar, bitte trage es ein.' : 'Kein Datum gefunden, deshalb steht das heutige da.',
     fehlt ? `Bitte wähle noch ${fehlt}.` : 'Bitte prüfen.',
   ].filter(Boolean).join(' ');
 }
